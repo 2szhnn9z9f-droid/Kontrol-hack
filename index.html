@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Meclis & Devlet Yönetimi Online</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js" type="text/javascript"></script>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --card: #1e293b;
+            --card-light: #334155;
+            --gold: #f59e0b;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --danger: #ef4444;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 520px;
+            background: var(--card);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+            border: 1px solid #334155;
+        }
+        h1, h2, h3 { margin: 0 0 12px 0; text-align: center; }
+        h1 { font-size: 1.5rem; color: var(--gold); letter-spacing: 0.5px; }
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 99px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            background: var(--card-light);
+            color: var(--text);
+        }
+        .badge.president { background: var(--gold); color: #000; }
+        .badge.mp { background: var(--primary); color: #fff; }
+        .badge.online { background: var(--success); color: #fff; }
+        .form-group { margin-bottom: 14px; }
+        label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 5px; }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #fff;
+            font-size: 1rem;
+        }
+        button {
+            width: 100%;
+            padding: 13px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+            margin-bottom: 8px;
+        }
+        button:active { transform: scale(0.98); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-gold { background: var(--gold); color: #000; }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-success { background: var(--success); color: #fff; }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-dark { background: #334155; color: #fff; }
+        .hidden { display: none !important; }
+
+        /* Stats Bar */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .stat-box {
+            background: #0f172a;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+            text-align: center;
+        }
+        .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+        .stat-val { font-size: 1.15rem; font-weight: bold; margin-top: 4px; }
+
+        /* Player List */
+        .player-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 15px;
+            justify-content: center;
+        }
+        .player-chip {
+            background: #0f172a;
+            border: 1px solid #334155;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+        }
+
+        /* Law Cards */
+        .law-card {
+            background: #0f172a;
+            border: 1px solid #334155;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .law-title { font-weight: bold; color: var(--gold); font-size: 0.95rem; }
+        .law-desc { font-size: 0.82rem; color: var(--muted); margin: 4px 0 8px 0; }
+        .law-effects { font-size: 0.78rem; color: #38bdf8; margin-bottom: 8px; }
+
+        /* Voting Box */
+        .vote-box {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            border: 2px solid var(--gold);
+            padding: 16px;
+            border-radius: 12px;
+            margin: 15px 0;
+            text-align: center;
+        }
+        .vote-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        /* Event Alert */
+        .event-banner {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid var(--danger);
+            color: #fca5a5;
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            margin-bottom: 12px;
+            text-align: center;
+        }
+
+        /* Chat & Log */
+        .feed-box {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            height: 150px;
+            overflow-y: auto;
+            padding: 10px;
+            font-size: 0.83rem;
+            margin-top: 12px;
+        }
+        .feed-item { margin-bottom: 6px; line-height: 1.35; }
+        .chat-row { display: flex; gap: 6px; margin-top: 8px; }
+        .chat-row input { flex: 1; padding: 10px; }
+        .chat-row button { width: auto; padding: 10px 16px; margin: 0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🏛️ MECLİS ONLINE</h1>
+    <div style="text-align: center; margin-bottom: 12px;">
+        <span id="connStatus" class="badge">Çevrimdışı</span>
+        <span id="roleBadge" class="badge hidden">Rol</span>
+    </div>
+
+    <!-- GİRİŞ / LOBİ EKRANI -->
+    <div id="loginScreen">
+        <div class="form-group">
+            <label>Adın / Unvanın</label>
+            <input type="text" id="playerName" placeholder="Örn: Cello Başkan" maxlength="18">
+        </div>
+        <div class="form-group">
+            <label>Meclis Oda Kodu (Arkadaşlarınla aynı kodu gir)</label>
+            <input type="text" id="roomCode" value="tbmm-2026" placeholder="Oda kodu...">
+        </div>
+        <div class="form-group">
+            <label>Görevin</label>
+            <select id="roleSelect">
+                <option value="president">👑 Cumhurbaşkanı (Odayı Yönetir & Yasa Sunar)</option>
+                <option value="mp">🎖️ Milletvekili (Mecliste Oy Kullanır)</option>
+            </select>
+        </div>
+        <button class="btn-gold" onclick="joinRoom()">Meclise Katıl</button>
+        <p style="font-size: 0.8rem; color: var(--muted); text-align: center; margin-top: 8px;">
+            Not: Odada sadece 1 Cumhurbaşkanı olmalıdır. Diğer tüm oyuncular Milletvekili olarak katılmalıdır.
+        </p>
+    </div>
+
+    <!-- OYUN EKRANI -->
+    <div id="gameScreen" class="hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: var(--muted);">
+            <span>Oda: <strong id="displayRoom" style="color:#fff;"></strong></span>
+            <span>Dönem: <strong id="turnDisplay" style="color:var(--gold);">1. Yıl</strong></span>
+        </div>
+
+        <!-- Ülke İstatistikleri -->
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">💰 Hazine</div>
+                <div class="stat-val" id="statTreasury" style="color: #10b981;">100 Milyar ₺</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">👥 Halk Desteği</div>
+                <div class="stat-val" id="statPublic" style="color: #38bdf8;">%55</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">📈 Ekonomi Gücü</div>
+                <div class="stat-val" id="statEconomy" style="color: #f59e0b;">50 / 100</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">🛡️ Güvenlik & Ordu</div>
+                <div class="stat-val" id="statSecurity" style="color: #a855f7;">50 / 100</div>
+            </div>
+        </div>
+
+        <!-- Gündem / Kriz Bildirimi -->
+        <div id="eventBox" class="event-banner">
+            📢 Gündem: Yeni yasama yılı başladı. Ülke kalkınma bekliyor!
+        </div>
+
+        <!-- Meclisteki Üyeler -->
+        <div class="player-list" id="playerList"></div>
+
+        <!-- AKTİF OYLAMA EKRANI (Hem CB hem Vekiller görür) -->
+        <div id="activeVoteBox" class="vote-box hidden">
+            <div style="font-size: 0.8rem; color: var(--gold); text-transform: uppercase;">⚖️ Meclis Oylaması Başladı</div>
+            <h3 id="voteLawTitle" style="margin: 6px 0;">Yasa Adı</h3>
+            <p id="voteLawDesc" style="font-size: 0.85rem; color: var(--muted); margin: 0 0 8px 0;"></p>
+            <div id="voteLawEffect" style="font-size: 0.82rem; color: #38bdf8; margin-bottom: 10px;"></div>
+            
+            <div id="voteButtons" class="vote-grid">
+                <button class="btn-success" onclick="castVote('YES')">✅ EVET</button>
+                <button class="btn-danger" onclick="castVote('NO')">❌ HAYIR</button>
+            </div>
+            <div id="voteWaitingText" class="hidden" style="font-size: 0.85rem; color: #fbbf24; margin-top: 8px;">
+                Oyun kaydedildi! Diğer vekiller bekleniyor...
+            </div>
+            <div style="margin-top: 10px; font-size: 0.9rem; font-weight: bold;">
+                Evet: <span id="yesCount" style="color:var(--success);">0</span> | 
+                Hayır: <span id="noCount" style="color:var(--danger);">0</span>
+            </div>
+            <button id="forceFinishVoteBtn" class="btn-gold hidden" style="margin-top: 10px; font-size: 0.85rem; padding: 8px;" onclick="resolveVote()">
+                Oylamayı Sonuçlandır (Başkan Yetkisi)
+            </button>
+        </div>
+
+        <!-- CUMHURBAŞKANI YASA SUNMA PANELİ -->
+        <div id="presidentControls" class="hidden">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span style="font-size: 0.9rem; font-weight: bold; color: var(--gold);">📜 Meclise Yasa Tasarısı Sun</span>
+                <button class="btn-dark" style="width: auto; padding: 5px 10px; font-size: 0.78rem; margin: 0;" onclick="refreshLawOptions()">🔄 Yeni Tasarılar</button>
+            </div>
+            <div id="lawOptionsContainer"></div>
+        </div>
+
+        <!-- MİLLETVEKİLİ BEKLEME PANELİ -->
+        <div id="mpIdleBox" class="hidden" style="text-align: center; padding: 15px; background: #0f172a; border-radius: 10px; border: 1px solid #334155;">
+            <p style="margin: 0; font-size: 0.9rem; color: var(--muted);">
+                Cumhurbaşkanının Meclis gündemine yeni bir yasa tasarısı getirmesi bekleniyor...
+            </p>
+        </div>
+
+        <!-- OYUN SONU EKRANI -->
+        <div id="gameOverBox" class="hidden" style="text-align: center; padding: 20px; background: #450a0a; border: 2px solid var(--danger); border-radius: 12px; margin-top: 12px;">
+            <h2 id="gameOverTitle" style="color: #fca5a5;">HÜKÜMET DÜŞTÜ!</h2>
+            <p id="gameOverReason" style="font-size: 0.9rem;"></p>
+            <button id="restartBtn" class="btn-gold hidden" onclick="resetGame()">Yeni Dönem Başlat</button>
+        </div>
+
+        <!-- MECLİS TUTANAKLARI & SOHBET -->
+        <div class="feed-box" id="feedBox"></div>
+        <div class="chat-row">
+            <input type="text" id="chatInput" placeholder="Meclis kürsüsünden konuş..." onkeypress="if(event.key==='Enter') sendChat()">
+            <button class="btn-primary" onclick="sendChat()">Gönder</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- YASA HAVUZU ---
+    const ALL_LAWS = [
+        { id: 1, title: "Vergi Reformu ve Ek ÖTV", desc: "Lüks tüketim ve akaryakıt vergileri artırılır.", effects: { treasury: 35, public: -12, economy: -5, security: 0 } },
+        { id: 2, title: "Asgari Ücret ve Emekli Zammı", desc: "Vatandaşın alım gücünü artırmak için yüksek zam yapılır.", effects: { treasury: -30, public: 16, economy: 4, security: 0 } },
+        { id: 3, title: "Yerli Savunma Sanayii Atılımı", desc: "İHA, SİHA ve hava savunma projelerine dev bütçe aktarılır.", effects: { treasury: -25, public: 6, economy: 3, security: 18 } },
+        { id: 4, title: "Teknoloji ve Sanayi Teşvik Paketi", desc: "Fabrika kuranlara vergi muafiyeti ve arsa desteği sağlanır.", effects: { treasury: -20, public: 4, economy: 16, security: 0 } },
+        { id: 5, title: "Bedelli Askerlik ve İmar Barışı", desc: "Hazineye acil nakit girişi sağlamak için tek seferlik düzenleme.", effects: { treasury: 40, public: -6, economy: 2, security: -8 } },
+        { id: 6, title: "Ulusal Eğitim ve Yapay Zeka Hamlesi", desc: "Okullar yenilenir, yazılım akademileri kurulur.", effects: { treasury: -18, public: 8, economy: 12, security: 2 } },
+        { id: 7, title: "Sınır Güvenliği ve Olağanüstü Tedbirler", desc: "Sınır hatlarına ek birlik ve duvar inşa edilir.", effects: { treasury: -15, public: 5, economy: -3, security: 15 } },
+        { id: 8, title: "Kamu Tasarruf Tedbirleri", desc: "Devlet harcamaları kısılır, makam araçları satılır.", effects: { treasury: 20, public: 9, economy: 3, security: -4 } },
+        { id: 9, title: "Dev Altyapı ve Otoyol Projesi", desc: "Ülke genelinde köprü ve hızlı tren hatları inşa edilir.", effects: { treasury: -35, public: 10, economy: 14, security: 2 } },
+        { id: 10, title: "Çiftçi ve Tarım Sübvansiyonu", desc: "Mazot ve gübre desteğiyle gıda fiyatları düşürülür.", effects: { treasury: -20, public: 13, economy: 6, security: 0 } }
+    ];
+
+    const EVENTS = [
+        { text: "🌍 Küresel Enerji Krizi: İthalat maliyetleri arttı! (Hazine -10 Milyar ₺)", effects: { treasury: -10, public: -2, economy: -3, security: 0 } },
+        { text: "📈 Turizm Rekoru: Ülkeye döviz girişi hızlandı! (Hazine +15 Milyar ₺, Ekonomi +4)", effects: { treasury: 15, public: 3, economy: 4, security: 0 } },
+        { text: "⚡ Sanayi İhracat Zirvesi: Üretim kapasitesi arttı! (Ekonomi +6)", effects: { treasury: 5, public: 2, economy: 6, security: 0 } },
+        { text: "🚨 Sınır Hattında Hareketlilik: Güvenlik birimleri teyakkuza geçti! (Güvenlik -6)", effects: { treasury: 0, public: -3, economy: 0, security: -6 } },
+        { text: "🤝 Yeni Dış Ticaret Anlaşması: Gümrük gelirleri yükseldi! (Hazine +12 Milyar ₺)", effects: { treasury: 12, public: 2, economy: 3, security: 0 } },
+        { text: "📉 Enflasyon Baskısı: Vatandaş hayat pahalılığından şikayetçi! (Halk Desteği -6%)", effects: { treasury: 0, public: -6, economy: -2, security: 0 } }
+    ];
+
+    // --- OYUN DURUMU ---
+    let client;
+    let topic = "";
+    let myId = "user_" + Math.random().toString(36).substr(2, 6);
+    let myName = "";
+    let myRole = ""; // 'president' | 'mp'
+
+    let gameState = {
+        year: 1,
+        treasury: 100,
+        publicSupport: 55,
+        economy: 50,
+        security: 50,
+        eventText: "Yeni yasama yılı başladı. Ülke kalkınma bekliyor!",
+        players: {}, // { id: { name, role } }
+        activeVote: null, // { law, votes: { playerId: 'YES'|'NO' } }
+        gameOver: false,
+        gameOverReason: ""
+    };
+
+    let hasVotedCurrent = false;
+
+    function addFeed(htmlMsg) {
+        const box = document.getElementById("feedBox");
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        box.innerHTML += `<div class="feed-item"><span style="color:#64748b;">[${time}]</span> ${htmlMsg}</div>`;
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function joinRoom() {
+        myName = document.getElementById("playerName").value.trim();
+        const room = document.getElementById("roomCode").value.trim().toLowerCase();
+        myRole = document.getElementById("roleSelect").value;
+
+        if (!myName) return alert("Lütfen bir isim girin!");
+        if (!room) return alert("Lütfen oda kodu girin!");
+
+        topic = "meclis_online_oyun/" + room;
+        document.getElementById("displayRoom").innerText = room;
+
+        client = new Paho.MQTT.Client("broker.hivemq.com", 8884, myId);
+
+        client.onConnectionLost = () => {
+            document.getElementById("connStatus").innerText = "Bağlantı Koptu";
+            document.getElementById("connStatus").classList.remove("online");
+        };
+
+        client.onMessageArrived = (message) => {
+            const msg = JSON.parse(message.payloadString);
+            handleNetworkMessage(msg);
+        };
+
+        client.connect({
+            useSSL: true,
+            onSuccess: () => {
+                document.getElementById("connStatus").innerText = "Canlı Bağlı";
+                document.getElementById("connStatus").classList.add("online");
+                
+                const roleBadge = document.getElementById("roleBadge");
+                roleBadge.classList.remove("hidden");
+                if (myRole === "president") {
+                    roleBadge.innerText = "👑 Cumhurbaşkanı";
+                    roleBadge.classList.add("president");
+                } else {
+                    roleBadge.innerText = "🎖️ Milletvekili";
+                    roleBadge.classList.add("mp");
+                }
+
+                document.getElementById("loginScreen").classList.add("hidden");
+                document.getElementById("gameScreen").classList.remove("hidden");
+
+                client.subscribe(topic);
+
+                // Odaya katıldığını bildir
+                sendNet("JOIN", { id: myId, name: myName, role: myRole });
+
+                if (myRole === "president") {
+                    gameState.players[myId] = { name: myName, role: myRole };
+                    refreshLawOptions();
+                    syncState();
+                    addFeed(`<strong>${myName}</strong> Cumhurbaşkanı olarak oturumu açtı.`);
+                } else {
+                    addFeed(`Meclise katıldınız. Mevcut oturum bilgileri alınıyor...`);
+                }
+            },
+            onFailure: (err) => {
+                alert("Sunucuya bağlanılamadı: " + err.errorMessage);
+            }
+        });
+    }
+
+    function sendNet(type, payload) {
+        if (!client || !client.isConnected()) return;
+        const message = new Paho.MQTT.Message(JSON.stringify({ type, payload, sender: myId }));
+        message.destinationName = topic;
+        client.send(message);
+    }
+
+    function syncState() {
+        if (myRole === "president") {
+            sendNet("STATE_SYNC", gameState);
+            renderUI();
+        }
+    }
+
+    function handleNetworkMessage(msg) {
+        const { type, payload } = msg;
+
+        if (type === "JOIN") {
+            if (myRole === "president") {
+                gameState.players[payload.id] = { name: payload.name, role: payload.role };
+                addFeed(`🟢 <strong>${payload.name}</strong> (${payload.role === 'president' ? 'Başkan' : 'Milletvekili'}) meclise katıldı.`);
+                syncState();
+            }
+        }
+        else if (type === "STATE_SYNC") {
+            if (myRole !== "president") {
+                const prevLawId = gameState.activeVote ? gameState.activeVote.law.id : null;
+                gameState = payload;
+                const newLawId = gameState.activeVote ? gameState.activeVote.law.id : null;
+                if (prevLawId !== newLawId) hasVotedCurrent = false;
+                renderUI();
+            }
+        }
+        else if (type === "CAST_VOTE") {
+            if (myRole === "president" && gameState.activeVote) {
+                gameState.activeVote.votes[payload.voterId] = payload.choice;
+                addFeed(`🗳️ <strong>${payload.voterName}</strong> oyunu kullandı.`);
+                
+                // Tüm oyuncular oy kullandıysa otomatik bitir
+                const totalPlayers = Object.keys(gameState.players).length;
+                const totalVotes = Object.keys(gameState.activeVote.votes).length;
+                if (totalVotes >= totalPlayers && totalPlayers > 0) {
+                    resolveVote();
+                } else {
+                    syncState();
+                }
+            }
+        }
+        else if (type === "CHAT") {
+            addFeed(`💬 <strong>${payload.name}:</strong> ${payload.text}`);
+        }
+        else if (type === "FEED_EVENT") {
+            if (myRole !== "president") {
+                addFeed(payload.html);
+            }
+        }
+    }
+
+    function broadcastFeed(html) {
+        addFeed(html);
+        sendNet("FEED_EVENT", { html });
+    }
+
+    // --- CUMHURBAŞKANI İŞLEMLERİ ---
+    function refreshLawOptions() {
+        const shuffled = [...ALL_LAWS].sort(() => 0.5 - Math.random()).slice(0, 3);
+        const container = document.getElementById("lawOptionsContainer");
+        container.innerHTML = "";
+
+        shuffled.forEach(law => {
+            const effText = formatEffects(law.effects);
+            const div = document.createElement("div");
+            div.className = "law-card";
+            div.innerHTML = `
+                <div class="law-title">${law.title}</div>
+                <div class="law-desc">${law.desc}</div>
+                <div class="law-effects">${effText}</div>
+                <button class="btn-primary" style="padding: 8px; font-size: 0.85rem; margin: 0;" onclick='proposeLaw(${JSON.stringify(law)})'>
+                    Meclis Oylamasına Sun
+                </button>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function proposeLaw(law) {
+        if (myRole !== "president" || gameState.gameOver) return;
+        hasVotedCurrent = false;
+        gameState.activeVote = {
+            law: law,
+            votes: {}
+        };
+        broadcastFeed(`📜 Cumhurbaşkanı <strong>"${law.title}"</strong> tasarısını Meclis oylamasına sundu!`);
+        syncState();
+    }
+
+    function castVote(choice) {
+        if (!gameState.activeVote || hasVotedCurrent) return;
+        hasVotedCurrent = true;
+
+        if (myRole === "president") {
+            gameState.activeVote.votes[myId] = choice;
+            addFeed(`🗳️ <strong>${myName} (Başkan)</strong> oyunu kullandı.`);
+            const totalPlayers = Object.keys(gameState.players).length;
+            const totalVotes = Object.keys(gameState.activeVote.votes).length;
+            if (totalVotes >= totalPlayers) {
+                resolveVote();
+            } else {
+                syncState();
+            }
+        } else {
+            sendNet("CAST_VOTE", { voterId: myId, voterName: myName, choice });
+            renderUI();
+        }
+    }
+
+    function resolveVote() {
+        if (myRole !== "president" || !gameState.activeVote) return;
+
+        const votes = Object.values(gameState.activeVote.votes);
+        const yesCount = votes.filter(v => v === "YES").length;
+        const noCount = votes.filter(v => v === "NO").length;
+        const law = gameState.activeVote.law;
+
+        if (yesCount > noCount) {
+            // Yasa kabul edildi
+            gameState.treasury += law.effects.treasury;
+            gameState.publicSupport = clamp(gameState.publicSupport + law.effects.public, 0, 100);
+            gameState.economy = clamp(gameState.economy + law.effects.economy, 0, 100);
+            gameState.security = clamp(gameState.security + law.effects.security, 0, 100);
+            broadcastFeed(`✅ <strong>"${law.title}"</strong> yasası <strong>${yesCount} Evet - ${noCount} Hayır</strong> ile KABUL EDİLDİ!`);
+        } else {
+            // Yasa reddedildi
+            gameState.publicSupport = clamp(gameState.publicSupport - 3, 0, 100);
+            broadcastFeed(`❌ <strong>"${law.title}"</strong> yasası <strong>${yesCount} Evet - ${noCount} Hayır</strong> ile REDDEDİLDİ!`);
+        }
+
+        // Yeni yıla geç ve rastgele gündem olayı uygula
+        gameState.year += 1;
+        const ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+        gameState.eventText = ev.text;
+        gameState.treasury += ev.effects.treasury;
+        gameState.publicSupport = clamp(gameState.publicSupport + ev.effects.public, 0, 100);
+        gameState.economy = clamp(gameState.economy + ev.effects.economy, 0, 100);
+        gameState.security = clamp(gameState.security + ev.effects.security, 0, 100);
+
+        gameState.activeVote = null;
+        hasVotedCurrent = false;
+
+        checkGameOver();
+        refreshLawOptions();
+        syncState();
+    }
+
+    function checkGameOver() {
+        if (gameState.treasury <= 0) {
+            gameState.gameOver = true;
+            gameState.gameOverReason = "Hazine tamamen iflas etti! IMF kapıya dayandı ve hükümet düştü.";
+        } else if (gameState.publicSupport <= 15) {
+            gameState.gameOver = true;
+            gameState.gameOverReason = "Halk desteği %15'in altına düştü! Ülke genelinde erken seçim ve istifa çağrılarıyla hükümet düştü.";
+        } else if (gameState.security <= 10) {
+            gameState.gameOver = true;
+            gameState.gameOverReason = "Ülke güvenliği çöktü! Sınır kontrolü kaybedildi ve yönetim düştü.";
+        }
+    }
+
+    function resetGame() {
+        if (myRole !== "president") return;
+        gameState.year = 1;
+        gameState.treasury = 100;
+        gameState.publicSupport = 55;
+        gameState.economy = 50;
+        gameState.security = 50;
+        gameState.eventText = "Yeni yasama yılı başladı. Ülke kalkınma bekliyor!";
+        gameState.activeVote = null;
+        gameState.gameOver = false;
+        gameState.gameOverReason = "";
+        broadcastFeed("🔄 <strong>Yeni dönem başlatıldı!</strong> Tüm göstergeler sıfırlandı.");
+        refreshLawOptions();
+        syncState();
+    }
+
+    function sendChat() {
+        const input = document.getElementById("chatInput");
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = "";
+        const prefix = myRole === "president" ? `👑 ${myName}` : `🎖️ ${myName}`;
+        sendNet("CHAT", { name: prefix, text });
+    }
+
+    // --- ARAYÜZ GÜNCELLEME ---
+    function renderUI() {
+        document.getElementById("turnDisplay").innerText = gameState.year + ". Yıl";
+        document.getElementById("statTreasury").innerText = gameState.treasury + " Milyar ₺";
+        document.getElementById("statPublic").innerText = "%" + gameState.publicSupport;
+        document.getElementById("statEconomy").innerText = gameState.economy + " / 100";
+        document.getElementById("statSecurity").innerText = gameState.security + " / 100";
+        document.getElementById("eventBox").innerText = gameState.eventText;
+
+        // Oyuncu listesi
+        const pList = document.getElementById("playerList");
+        pList.innerHTML = "";
+        Object.values(gameState.players).forEach(p => {
+            const icon = p.role === "president" ? "👑" : "🎖️";
+            pList.innerHTML += `<div class="player-chip">${icon} ${p.name}</div>`;
+        });
+
+        // Oyun sonu kontrolü
+        if (gameState.gameOver) {
+            document.getElementById("gameOverBox").classList.remove("hidden");
+            document.getElementById("gameOverReason").innerText = gameState.gameOverReason;
+            document.getElementById("activeVoteBox").classList.add("hidden");
+            document.getElementById("presidentControls").classList.add("hidden");
+            document.getElementById("mpIdleBox").classList.add("hidden");
+            if (myRole === "president") document.getElementById("restartBtn").classList.remove("hidden");
+            return;
+        } else {
+            document.getElementById("gameOverBox").classList.add("hidden");
+        }
+
+        // Oylama durumu
+        if (gameState.activeVote) {
+            document.getElementById("activeVoteBox").classList.remove("hidden");
+            document.getElementById("presidentControls").classList.add("hidden");
+            document.getElementById("mpIdleBox").classList.add("hidden");
+
+            const law = gameState.activeVote.law;
+            document.getElementById("voteLawTitle").innerText = law.title;
+            document.getElementById("voteLawDesc").innerText = law.desc;
+            document.getElementById("voteLawEffect").innerText = formatEffects(law.effects);
+
+            const votes = Object.values(gameState.activeVote.votes);
+            document.getElementById("yesCount").innerText = votes.filter(v => v === "YES").length;
+            document.getElementById("noCount").innerText = votes.filter(v => v === "NO").length;
+
+            const alreadyVoted = hasVotedCurrent || Boolean(gameState.activeVote.votes[myId]);
+            if (alreadyVoted) {
+                document.getElementById("voteButtons").classList.add("hidden");
+                document.getElementById("voteWaitingText").classList.remove("hidden");
+            } else {
+                document.getElementById("voteButtons").classList.remove("hidden");
+                document.getElementById("voteWaitingText").classList.add("hidden");
+            }
+
+            if (myRole === "president") {
+                document.getElementById("forceFinishVoteBtn").classList.remove("hidden");
+            } else {
+                document.getElementById("forceFinishVoteBtn").classList.add("hidden");
+            }
+        } else {
+            document.getElementById("activeVoteBox").classList.add("hidden");
+            if (myRole === "president") {
+                document.getElementById("presidentControls").classList.remove("hidden");
+                document.getElementById("mpIdleBox").classList.add("hidden");
+            } else {
+                document.getElementById("presidentControls").classList.add("hidden");
+                document.getElementById("mpIdleBox").classList.remove("hidden");
+            }
+        }
+    }
+
+    function formatEffects(eff) {
+        let parts = [];
+        if (eff.treasury) parts.push(`Hazine: ${eff.treasury > 0 ? '+' : ''}${eff.treasury} Mr ₺`);
+        if (eff.public) parts.push(`Halk: ${eff.public > 0 ? '+' : ''}%${eff.public}`);
+        if (eff.economy) parts.push(`Ekonomi: ${eff.economy > 0 ? '+' : ''}${eff.economy}`);
+        if (eff.security) parts.push(`Güvenlik: ${eff.security > 0 ? '+' : ''}${eff.security}`);
+        return parts.join(" | ");
+    }
+
+    function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+    }
+</script>
+
+</body>
+</html>
